@@ -497,3 +497,25 @@ test("notifiche: giroconti tra i propri conti senza notifica, movimenti esterni 
   // Restano tutti tra i movimenti.
   assert.equal((await as("authenticated", LORIS, "select * from yrols.yrols_transactions")).length, 12);
 });
+
+test("carta in attesa: differenza tra saldo disponibile e contabile come movimento HOLD", async () => {
+  const { as } = await setup();
+  await as("authenticated", LORIS, "select yrols.yrols_claim()");
+  const p = { ...payload, balances: [{ accountId: "a1", amount: 1396.05, type: "ITBD", date: today }, { accountId: "a1", amount: 1279.86, type: "ITAV", date: today }] };
+  await as("service_role", null, "select yrols.yrols_bank_sync($1)", [p]);
+  const rows = await as("authenticated", LORIS, `select id, amount, status, counterparty, "bookingDate"::text d from yrols.yrols_transactions order by status`);
+  assert.equal(rows.length, 2);
+  const hold = rows.find((r) => r.status === "HOLD");
+  assert.equal(hold.id, "attesa-a1");
+  assert.equal(Math.round(hold.amount * 100), -11619);
+  assert.equal(hold.counterparty, "Pagamenti con carta in attesa");
+  assert.equal(hold.d, today);
+  assert.equal((await as("authenticated", OTHER, "select * from yrols.yrols_transactions")).length, 0, "solo i membri");
+  // Se la banca manda già i propri movimenti in attesa non si aggiunge la riga riassuntiva.
+  await as("service_role", null, "select yrols.yrols_bank_sync($1)", [{ ...p, transactions: [{ id: "p1", accountId: "a1", amount: -10, currency: "EUR", bookingDate: today, status: "PDNG" }] }]);
+  assert.equal((await as("authenticated", LORIS, "select * from yrols.yrols_transactions where status = 'HOLD'")).length, 0);
+  // Spese registrate dalla banca: disponibile = contabile, la riga sparisce.
+  await as("service_role", null, "delete from yrols.bank_transactions where id = 'p1'");
+  await as("service_role", null, "select yrols.yrols_bank_sync($1)", [{ ...p, balances: [{ accountId: "a1", amount: 1279.86, type: "ITBD", date: today }, { accountId: "a1", amount: 1279.86, type: "ITAV", date: today }] }]);
+  assert.equal((await as("authenticated", LORIS, "select * from yrols.yrols_transactions where status = 'HOLD'")).length, 0);
+});

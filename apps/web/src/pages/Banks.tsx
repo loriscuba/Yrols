@@ -184,7 +184,7 @@ export function BanksPage() {
                     {txs.data?.map((t) => (
                       <tr key={t.accountId + t.id}>
                         <td className="nowrap">{date(t.bookingDate, { day: "2-digit", month: "short" })}</td>
-                        <td><div className="cell-title"><span className="show-sm"><BankDot name={t.bankName} /></span>{t.counterparty ?? t.description}</div>{t.counterparty && <div className="cell-sub">{t.description}</div>}{t.status === "PDNG" && <span className="badge neutral">In attesa</span>}</td>
+                        <td><div className="cell-title"><span className="show-sm"><BankDot name={t.bankName} /></span>{t.counterparty ?? t.description}</div>{t.counterparty && <div className="cell-sub">{t.description}</div>}{(t.status === "PDNG" || t.status === "HOLD") && <span className="badge neutral">In attesa</span>}</td>
                         <td className="hide-sm cell-sub"><span className="cell-bank"><BankDot name={t.bankName} />{t.accountName ?? t.accountId}</span></td>
                         <td className={`right num ${t.amount > 0 ? "pos" : ""}`}>{t.amount > 0 ? "+" : ""}{money(t.amount, t.currency)}</td>
                       </tr>

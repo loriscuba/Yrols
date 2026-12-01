@@ -47,7 +47,8 @@ export async function saveFamily(f: FamilyStat) {
   ok(await sb().from("custom_stats").update({ title: f.title, config: f.config }).eq("id", f.id));
 }
 
-/** Movimenti dal giorno indicato (a pagine da 1000, il massimo della Data API) e conti propri. */
+/** Movimenti dal giorno indicato (a pagine da 1000, il massimo della Data API) e conti propri.
+ *  Senza la riga riassuntiva delle spese con carta in attesa (HOLD): conta solo il dettaglio registrato. */
 export async function loadMovements(trips: Trip[], months = 0) {
   const back = new Date(); back.setMonth(back.getMonth() - months);
   const from = [trips.length ? earliestNeeded(trips) : null, months ? back.toISOString().slice(0, 10) : null]
@@ -55,7 +56,7 @@ export async function loadMovements(trips: Trip[], months = 0) {
   const txs: TripTx[] = [];
   for (let page = 0; page < 20; page++) {
     const rows = ok(await sb().from("yrols_transactions").select("id,accountId,amount,bookingDate,description,counterparty,accountName,bankName")
-      .gte("bookingDate", from).order("bookingDate").order("accountId").order("id").range(page * 1000, page * 1000 + 999)) as TripTx[];
+      .gte("bookingDate", from).neq("status", "HOLD").order("bookingDate").order("accountId").order("id").range(page * 1000, page * 1000 + 999)) as TripTx[];
     // L'id del movimento è unico solo dentro il suo conto.
     for (const r of rows) txs.push({ ...r, id: `${r.accountId}|${r.id}`, amount: Number(r.amount) });
     if (rows.length < 1000) break;
