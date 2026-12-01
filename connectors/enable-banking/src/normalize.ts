@@ -36,13 +36,16 @@ export function normalizeBalance(raw: EbBalance, accountId: string, today = new 
   };
 }
 
-/** Sceglie il saldo "principale" secondo BALANCE_PREFERENCE, poi il più recente. */
-export function pickPrimaryBalance(balances: Balance[]): Balance | undefined {
+/** Tipi previsionali, mai usati come saldo corrente. */
+export const FORWARD_BALANCE_TYPES = ["FWAV", "FWBD"];
+
+/** Sceglie il saldo "principale" secondo BALANCE_PREFERENCE, poi il più recente; ignora previsionali e date future. */
+export function pickPrimaryBalance(balances: Balance[], today = new Date().toISOString().slice(0, 10)): Balance | undefined {
   const rank = (t: string) => {
     const i = BALANCE_PREFERENCE.indexOf(t);
     return i === -1 ? BALANCE_PREFERENCE.length : i;
   };
-  return [...balances].sort((a, b) => rank(a.type) - rank(b.type) || b.date.localeCompare(a.date))[0];
+  return balances.filter((b) => !FORWARD_BALANCE_TYPES.includes(b.type) && b.date <= today).sort((a, b) => rank(a.type) - rank(b.type) || b.date.localeCompare(a.date))[0];
 }
 
 export function normalizeTransaction(raw: EbTransaction, accountId: string): Transaction {

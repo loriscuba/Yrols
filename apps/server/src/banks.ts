@@ -98,12 +98,15 @@ export function applySync(db: DB, p: SyncPayload) {
   });
 }
 
+/** Saldi utilizzabili: niente previsionali (FWAV/FWBD) né date future. */
+const USABLE_BALANCE = `type NOT IN ('FWAV', 'FWBD') AND date <= date('now', 'localtime')`;
+
 /** Saldo "corrente" per conto: preferenza ITAV > CLAV > XPCD > CLBD > altri, poi data più recente. */
 const CURRENT_BALANCE_SQL = `
   SELECT account_id, amount, currency, type, date FROM (
     SELECT *, ROW_NUMBER() OVER (PARTITION BY account_id ORDER BY date DESC,
       CASE type WHEN 'ITAV' THEN 0 WHEN 'CLAV' THEN 1 WHEN 'XPCD' THEN 2 WHEN 'CLBD' THEN 3 ELSE 4 END) AS rn
-    FROM bank_balances) WHERE rn = 1`;
+    FROM bank_balances WHERE ${USABLE_BALANCE}) WHERE rn = 1`;
 
 export function listAccounts(db: DB) {
   return db.prepare(`SELECT a.id, a.name, a.bank_name AS bankName, a.iban, a.currency, a.connection_id AS connectionId,
@@ -117,7 +120,7 @@ export function balanceHistory(db: DB, days = 180) {
   const rows = db.prepare(`SELECT account_id, date, amount FROM (
       SELECT account_id, date, amount, ROW_NUMBER() OVER (PARTITION BY account_id, date ORDER BY
         CASE type WHEN 'ITAV' THEN 0 WHEN 'CLAV' THEN 1 WHEN 'XPCD' THEN 2 WHEN 'CLBD' THEN 3 ELSE 4 END) rn
-      FROM bank_balances) WHERE rn = 1 ORDER BY date`).all() as { account_id: string; date: string; amount: number }[];
+      FROM bank_balances WHERE ${USABLE_BALANCE}) WHERE rn = 1 ORDER BY date`).all() as { account_id: string; date: string; amount: number }[];
   if (rows.length === 0) return [];
   const dates = [...new Set(rows.map((r) => r.date))].sort();
   const cutoff = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);

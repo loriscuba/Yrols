@@ -35,16 +35,17 @@ test("sync bancaria: token, validazione e upsert", async () => {
       source: "enablebanking", syncedAt: new Date().toISOString(),
       connections: [{ id: "s1", bankName: "Banca Test", country: "IT", validUntil: today, status: "active" }],
       accounts: [{ id: "a1", name: "Conto", bankName: "Banca Test", iban: "IT00", currency: "EUR", connectionId: "s1" }],
-      balances: [{ accountId: "a1", amount: 1000, type: "CLBD", date: today }, { accountId: "a1", amount: 990, type: "ITAV", date: today }],
+      balances: [{ accountId: "a1", amount: 1000, type: "CLBD", date: today }, { accountId: "a1", amount: 990, type: "ITAV", date: today },
+        { accountId: "a1", amount: 327.46, type: "FWAV", date: new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10) }],
       transactions: [{ id: "t1", accountId: "a1", amount: -10.5, currency: "EUR", bookingDate: today, description: "Caffè" }],
     };
     const ok = await call("POST", "/api/banks/sync", payload, auth);
-    assert.deepEqual(ok.body, { ok: true, connections: 1, accounts: 1, balances: 2, transactions: 1 });
+    assert.deepEqual(ok.body, { ok: true, connections: 1, accounts: 1, balances: 3, transactions: 1 });
     // Seconda sync identica: nessun duplicato
     await call("POST", "/api/banks/sync", payload, auth);
     const accounts = (await call("GET", "/api/banks/accounts")).body;
     assert.equal(accounts.length, 1);
-    assert.equal(accounts[0].balance, 990, "ITAV preferito su CLBD");
+    assert.equal(accounts[0].balance, 990, "ITAV preferito su CLBD, FWAV futuro ignorato");
     assert.equal((await call("GET", "/api/banks/transactions")).body.length, 1);
 
     const ov = (await call("GET", "/api/overview")).body;
