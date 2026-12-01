@@ -23,6 +23,8 @@ test("saldo principale: ITAV > CLAV > XPCD > CLBD", () => {
   assert.equal(pickPrimaryBalance([mk("CLBD"), mk("XPCD"), mk("ITAV")])?.type, "ITAV");
   assert.equal(pickPrimaryBalance([mk("OTHR"), mk("CLBD")])?.type, "CLBD");
   assert.equal(pickPrimaryBalance([mk("CLBD", "2026-09-01"), mk("CLBD", "2026-10-01")])?.date, "2026-10-01");
+  assert.equal(pickPrimaryBalance([mk("FWAV", "2026-10-01"), mk("CLBD", "2026-10-01")], "2026-10-01")?.type, "CLBD", "previsionale ignorato");
+  assert.equal(pickPrimaryBalance([mk("ITAV", "2026-12-31"), mk("CLBD", "2026-12-01")], "2026-12-01")?.type, "CLBD", "data futura ignorata");
 });
 
 test("movimento in uscita ha segno negativo e controparte = creditore", () => {
