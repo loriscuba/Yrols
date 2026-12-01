@@ -144,6 +144,7 @@ export async function cloudRequest<T>(method: string, fullPath: string, body?: u
       const text = q.get("q")?.replace(/[,()*%]/g, " ").trim();
       if (text) query = query.or(`description.ilike.*${text}*,counterparty.ilike.*${text}*`);
       // Le banche danno solo la data, non l'ora: a parità di giorno prima i movimenti in attesa (i più recenti).
+      // HOLD = spese con carta autorizzate ma non ancora registrate (Fineco), PDNG = in attesa mandati dalla banca.
       return ok(await query.order("bookingDate", { ascending: false }).order("status", { ascending: false })
         .order("valueDate", { ascending: false, nullsFirst: true }).limit(Math.min(Number(q.get("limit")) || 200, 2000))) as T;
     }
