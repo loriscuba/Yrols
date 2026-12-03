@@ -7,18 +7,33 @@ le offerte più convenienti di quello che si paga oggi.
 
 - **Dati**: tabelle `yrols.saving_offers`, `yrols.saving_runs`, `yrols.saving_profile` (migrazione
   `20261114120000_yrols_risparmio.sql`). Si scrive con la RPC `yrols.yrols_save_offers(run jsonb)`.
-- **Controllo settimanale**: un'attività pianificata di Claude (ogni lunedì mattina) legge spesa attuale e
-  profilo di consumo da Supabase, cerca le offerte sul web e le salva con `yrols_save_offers`.
-  Il Portale Offerte ARERA (`ilportaleofferte.it`) rifiuta le richieste dai server cloud (403 da GitHub Actions),
-  quindi le fonti sono i comparatori pubblici e i siti dei fornitori; il Portale resta il riferimento da citare.
+- **Controllo settimanale** (dal 3 dic 2026): la Action `Offerte Risparmio` (`.github/workflows/offerte.yml`) gira
+  ogni lunedì mattina **senza Claude e senza chiavi AI**. Lo script `apps/server/src/offersCloud.ts` scarica le tabelle
+  pubbliche di Tariffe 24 Ore (SOStariffe: luce, gas, internet casa, mobile), la pagina fibra di Fastweb e quella di
+  Beactive, e le interpreta con regole fisse (`apps/server/src/offersCheck.ts`, testato). Salva con `yrols_save_offers`,
+  che aggiorna anche "Ultimo controllo". Si può lanciare a mano da GitHub → Actions → Offerte Risparmio → Run workflow.
+  - Secret: `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, gli stessi della Action Fondi. Nessun secret nuovo.
+  - Spesa attuale: quella dell'ultimo controllo (sa già separare luce/gas Sorgenia e che il mobile è Fastweb Mobile),
+    altrimenti l'anagrafica fornitori.
+  - Consumi: dal profilo ("I miei consumi"); se vuoti, luce stimata dalla spesa a 0,30 €/kWh e gas 400 Smc.
+    Il costo del comparatore (calcolato per 1.492 kWh e 180 m³) è riportato ai consumi di casa aggiungendo per ogni
+    kWh/Smc in più la materia prima più trasporto, oneri e accise (0,065 €/kWh, 0,30 €/Smc) e l'IVA.
+  - Promo: se la stessa offerta allo stesso prezzo era segnata come promo nel controllo prima, ne tiene il prezzo a regime;
+    i mesi di promo di Beactive si leggono dal suo sito. Le tabelle dei comparatori non dicono il prezzo dopo la promo.
+  - Se una pagina non si legge, quella voce resta com'era (le offerte non vengono spente). Se non si legge niente la
+    Action fallisce e GitHub manda una email.
+  - Segugio e Amazon rispondono 403 ai server di GitHub: non si usano. L'offerta Amazon Prime annuale resta quella salvata.
+  - Il Portale Offerte ARERA (`ilportaleofferte.it`) rifiuta le richieste dai server cloud (403 da GitHub Actions):
+    resta il riferimento da citare.
 - **Confronto nella pagina**: `apps/server/src/savings.ts` (logica pura, testata). La spesa attuale si prende dal
   controllo, poi dall'anagrafica fornitori (`yrols.suppliers`), poi dai pagamenti ricorrenti.
 
 Nessun dato personale è nel repository: consumi, spese e offerte stanno solo nel database.
 
-## Istruzioni del controllo settimanale
+## Istruzioni del vecchio controllo con Claude
 
-Il testo qui sotto è il prompt dell'attività pianificata.
+Fino al 23 nov 2026 il controllo era un'attività pianificata di Claude (ora disattivata). Il prompt resta qui se
+servisse un controllo più approfondito a mano.
 
 ```text
 Controllo settimanale "Risparmio" del cruscotto Yrols. Rispondi e scrivi tutto in italiano.

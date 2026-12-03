@@ -109,12 +109,13 @@ test("controllo completo: filtri, spesa attuale, promo della settimana prima e r
     pages: { luce: LUCE, gas: GAS, internet: NET, telefono: MOBILE, fastweb: FASTWEB, beactive: BEACTIVE },
     profile: null,
     current: { luce: { provider: "Sorgenia", monthly: 68.58 }, internet: { provider: "Fastweb", monthly: 34.95 }, telefono: { provider: "Fastweb Mobile", monthly: 9.95 } },
-    prev: [{ category: "internet", provider: "Iren Fibra", name: "Iren Stay Connettività Fibra Internet Casa", monthly_cost: 18.99, regular_cost: 20.99, promo_months: 12 }],
+    prev: [{ category: "telefono", provider: "Kena", name: "4,99 150 GB TOP", monthly_cost: 4.99, regular_cost: null, promo_months: null },
+      { category: "internet", provider: "Iren Fibra", name: "Iren Stay Connettività Fibra Internet Casa", monthly_cost: 18.99, regular_cost: 20.99, promo_months: 12 }],
   });
   const names = run.offers.map((o) => `${o.category}:${o.provider}:${o.name}`);
   assert.ok(!names.some((n) => /Giovani|Sky TV/.test(n)), "esclusi giovani e pacchetti TV");
   assert.ok(names.includes("internet:Fastweb:Casa Start (già clienti mobile)"));
-  assert.deepEqual(run.offers.filter((o) => o.category === "telefono").map((o) => o.provider), ["Optima", "Kena Mobile"], "solo chiamate illimitate e almeno 30 GB");
+  assert.deepEqual(run.offers.filter((o) => o.category === "telefono").map((o) => o.provider), ["Optima", "Kena"], "solo chiamate illimitate e almeno 30 GB");
   const iren = run.offers.find((o) => o.provider === "Iren Fibra")!;
   assert.deepEqual([iren.monthlyCost, iren.regularCost, iren.promoMonths], [18.99, 20.99, 12]);
   const be = run.offers.find((o) => o.provider === "Beactive")!;

@@ -212,8 +212,13 @@ function pick(list: OfferOut[], keep: number, current?: Current) {
   return top;
 }
 
-/** Se la settimana prima la stessa offerta allo stesso prezzo era una promo, ne tiene prezzo a regime e durata. */
+/**
+ * Stesso fornitore scritto in modo diverso dalla settimana prima ("ho." / "ho. Mobile"): tiene il nome già salvato,
+ * così l'offerta non risulta nuova. Poi, se la stessa offerta allo stesso prezzo era una promo, ne tiene prezzo a regime e durata.
+ */
 function carryPromo(o: OfferOut, prev: PrevOffer[]) {
+  const known = prev.find((x) => x.category === o.category && x.name.toLowerCase() === o.name.toLowerCase() && sameWord(x.provider, o.provider));
+  if (known && known.provider !== o.provider) o = { ...o, provider: known.provider };
   if (o.regularCost != null) return o;
   const p = prev.find((x) => x.category === o.category && x.provider.toLowerCase() === o.provider.toLowerCase() && x.name.toLowerCase() === o.name.toLowerCase());
   if (p && p.regular_cost != null && Math.abs(Number(p.monthly_cost) - o.monthlyCost) < 0.01) {
