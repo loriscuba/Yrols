@@ -1,0 +1,34 @@
+# Temporaneo: verifica che le fonti delle offerte rispondano da GitHub Actions.
+name: Prova fonti offerte
+on:
+  push:
+    branches: [claude/project-thread-o0pljb]
+    paths: [.github/workflows/probe-offerte.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          mkdir pages
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          while read name url; do
+            code=$(curl -sL --compressed -m 40 -A "$UA" -H "Accept-Language: it-IT,it;q=0.9" -H "Accept: text/html" -o pages/$name.html -w "%{http_code}" "$url")
+            echo "$name $code $(wc -c < pages/$name.html) next=$(grep -c __NEXT_DATA__ pages/$name.html) ldjson=$(grep -c 'application/ld+json' pages/$name.html) euro=$(grep -o '€' pages/$name.html | wc -l)"
+          done <<'L'
+          luce https://tariffe.segugio.it/costo-energia-elettrica/confronto-tariffe-energia-elettrica.aspx
+          gas https://tariffe.segugio.it/costo-gas-metano/confronto-tariffe-gas-metano.aspx
+          seginternet https://tariffe.segugio.it/tariffe-adsl-internet/confronto-offerte-adsl-internet.aspx
+          soleinternet https://tariffe.ilsole24ore.com/internet-casa/
+          solecell https://tariffe.ilsole24ore.com/tariffe-cellulari/
+          fastweb https://www.fastweb.it/adsl-fibra-ottica/
+          beactive https://www.beactive.it/
+          amazon https://www.amazon.it/gp/help/customer/display.html?nodeId=G34EUPKVMYFW8N2U
+          L
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pagine
+          path: pages
+          retention-days: 2
