@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "email:cloud": "tsx src/emailCloud.ts",
     "portal:cloud": "tsx src/portalCloud.ts",
-    "funds:cloud": "tsx src/fundsCloud.ts"
+    "funds:cloud": "tsx src/fundsCloud.ts",
+    "offers:cloud": "tsx src/offersCloud.ts"
   },
   "dependencies": {
     "express": "^4.21.2",
