@@ -1,0 +1,34 @@
+# Risparmio: controllo settimanale delle offerte luce, gas, internet casa e mobile, senza Claude né chiavi AI.
+# Legge le tabelle pubbliche di Tariffe 24 Ore (SOStariffe), Fastweb e Beactive, stima la spesa per i consumi di casa
+# e salva con yrols.yrols_save_offers (aggiorna anche "Ultimo controllo"). Logica in apps/server/src/offersCheck.ts.
+# Secret richiesti: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (gli stessi di Fondi). Log pubblici: solo conteggi.
+name: Offerte Risparmio
+
+on:
+  schedule:
+    # Lunedì alle 6:07 UTC (7:07 a Roma d'inverno, 8:07 d'estate).
+    - cron: "7 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: offers-check
+  cancel-in-progress: false
+
+jobs:
+  offerte:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run offers:cloud -w apps/server
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}

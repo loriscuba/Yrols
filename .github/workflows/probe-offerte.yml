@@ -1,9 +1,9 @@
-# Temporaneo: verifica che le fonti delle offerte rispondano da GitHub Actions e mostra cosa contengono.
+# Temporaneo: prova il controllo offerte sulle pagine vere, senza database (DRY_RUN).
 name: Prova fonti offerte
 on:
   push:
     branches: [claude/project-thread-o0pljb]
-    paths: [.github/workflows/probe-offerte.yml]
+    paths: [.github/workflows/probe-offerte.yml, apps/server/src/offers*.ts]
 permissions:
   contents: read
 jobs:
@@ -11,26 +11,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: |
-          cat > p.mjs <<'JS'
-          const urls = process.argv.slice(2);
-          const txt = (s) => s.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&euro;/g, "€").replace(/&#8364;/g, "€").replace(/\s+/g, " ").trim();
-          for (const u of urls) {
-            const r = await fetch(u, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", "Accept-Language": "it-IT,it;q=0.9", Accept: "text/html" } });
-            const h = await r.text();
-            console.log(`\n######## ${u} ${r.status} ${h.length}`);
-            for (const t of h.match(/<table[\s\S]*?<\/table>/g) ?? []) {
-              for (const row of t.match(/<tr[\s\S]*?<\/tr>/g) ?? []) console.log("ROW", (row.match(/<t[dh][\s\S]*?<\/t[dh]>/g) ?? []).map(txt).join(" | "));
-              console.log("----");
-            }
-            for (const m of h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) { if (/Offer/.test(m[1])) console.log("LD", m[1].slice(0, 3000)); }
-            const t = txt(h);
-            for (const m of t.matchAll(/(spesa mensile|calcolat|consumo annuo|Smc|GB|al mese|€\/mese|€ al mese)/gi)) { }
-            const foot = t.match(/[^.]{0,200}(consumo annuo|calcolata per)[^.]{0,250}\./i); if (foot) console.log("FOOT", foot[0]);
-            if (!/<table/.test(h)) { let i = 0; for (const m of t.matchAll(/.{0,140}\d+[,.]\d\d ?€.{0,140}/g)) { if (i++ > 40) break; console.log("EUR", m[0]); } }
-          }
-          JS
-          node p.mjs https://tariffe.ilsole24ore.com/gas/ https://tariffe.ilsole24ore.com/internet-casa/ https://tariffe.ilsole24ore.com/tariffe-cellulari/ https://www.fastweb.it/adsl-fibra-ottica/ https://www.beactive.it/ https://tariffe.ilsole24ore.com/energia-elettrica/
+          cache: npm
+      - run: npm ci
+      - run: npm run offers:cloud -w apps/server
+        env:
+          DRY_RUN: "1"
