@@ -40,3 +40,18 @@ Al login successivo l'app chiede di configurare di nuovo il codice.
 Le impostazioni di Auth valgono per tutto il progetto "Demo IPA", quindi non sono cambiate da qui:
 limiti ai tentativi di accesso e al codice sono quelli predefiniti di Supabase. La protezione da password
 trapelate (HaveIBeenPwned) richiede il piano Pro. Le passkey di Supabase sono ancora sperimentali.
+
+## Perché a volte chiede di nuovo password e codice
+
+Yrols ricorda il dispositivo per 30 giorni, ma la sessione vive su Supabase: se Supabase la cancella, nessuna
+regola dell'app può tenerla aperta. Lo stesso account e lo stesso progetto sono usati anche da altre demo, e:
+
+- `supabase.auth.signOut()` senza argomenti esce **da tutti i dispositivi** (scope `global`): un "Esci" in
+  un'altra demo chiude anche Yrols ovunque. Le demo dovrebbero usare `signOut({ scope: "local" })`.
+- Confermare un codice a 6 cifre (Yrols o un'altra app con 2FA) cancella le sessioni dell'account senza codice
+  (aal1), cioè quelle delle demo senza 2FA. Le sessioni di Yrols (aal2) non sono toccate.
+
+Dal 13 dic 2026 la schermata di accesso dice perché si è usciti (inattività, 30 giorni finiti, oppure sessione
+chiusa da Supabase); nella console del browser resta l'avviso "Yrols: sessione chiusa dal server".
+I log di Auth del progetto gratuito durano un giorno: per indagare, guardarli subito
+(`/token` con `refresh_token_not_found` = sessione già cancellata sul server).

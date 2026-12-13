@@ -4,18 +4,21 @@
  * La protezione vera è nel database: senza il codice (sessione "aal2") le regole RLS non mostrano nulla.
  */
 import { supabase } from "./cloud";
-import { onResume, TRUST_MS, type DeviceTrust, type Resume } from "./lockPolicy";
+import { onResume, resumeExitReason, TRUST_MS, type DeviceTrust, type ExitReason, type LastExit, type Resume } from "./lockPolicy";
 
 export { IDLE_MINUTES, TRUST_DAYS } from "./lockPolicy";
 const KEY = "yrols-last-active";
 const TRUST = "yrols-trusted-until";
 const UNLOCK = "yrols-quick-unlock";
+const EXIT = "yrols-last-exit";
 
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* ignora */ } };
 const read = () => Number(get(KEY)) || null;
 export function markActive(now = Date.now()) { set(KEY, String(now)); }
 export function clearActive() { set(KEY, null); }
+/** Vero se l'app era aperta con accesso completo e nessuno ha chiesto di uscire. */
+export function wasActive() { return read() !== null; }
 
 /** Stato di questo dispositivo: ricordato (fino a quando) e sblocco rapido attivo. */
 export function deviceTrust(): DeviceTrust {
@@ -30,11 +33,33 @@ export function resumeAction(now = Date.now()): Resume {
   return onResume(now, read(), deviceTrust());
 }
 
+/** Motivo dell'uscita per la scadenza decisa da resumeAction. */
+export function resumeReason(): ExitReason { return resumeExitReason(deviceTrust()); }
+
+/** Ricorda perché si è usciti, per spiegarlo alla prossima schermata di accesso. */
+export function noteExit(reason: ExitReason, at = Date.now()) {
+  set(EXIT, reason === "user" ? null : JSON.stringify({ reason, at } satisfies LastExit));
+}
+/** Legge (e dimentica) il motivo dell'ultima uscita. */
+export function takeLastExit(): LastExit | null {
+  const v = get(EXIT);
+  set(EXIT, null);
+  try { return v ? JSON.parse(v) as LastExit : null; } catch { return null; }
+}
+
+let leaving = false;
+/** Vero mentre è Yrols stessa a chiudere la sessione (così SIGNED_OUT non viene scambiato per una chiusura dal server). */
+export const leavingOnPurpose = () => leaving;
+
 /** Esce da questo dispositivo (o da tutti), dimentica l'ultima attività e smette di ricordare il dispositivo. */
-export async function signOut(scope: "local" | "global" = "local") {
-  clearActive();
-  forgetDevice();
-  await supabase!.auth.signOut({ scope });
+export async function signOut(scope: "local" | "global" = "local", reason: ExitReason = "user") {
+  leaving = true;
+  try {
+    noteExit(reason);
+    clearActive();
+    forgetDevice();
+    await supabase!.auth.signOut({ scope });
+  } finally { leaving = false; }
 }
 
 /* ---- Sblocco rapido con Face ID / Touch ID / impronta (WebAuthn, resta sul dispositivo) ---- */

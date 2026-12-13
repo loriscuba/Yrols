@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { onResume, TRUST_MS } from "../../web/src/lockPolicy.ts";
+import { exitMessage, onResume, resumeExitReason, TRUST_MS } from "../../web/src/lockPolicy.ts";
 
 const now = Date.UTC(2026, 10, 21, 18, 0);
 const min = 60_000;
@@ -22,4 +22,18 @@ test("dispositivo ricordato con sblocco rapido: chiede viso/impronta solo dopo l
   const dev = { trustedUntil: now + TRUST_MS, quickUnlock: true };
   assert.equal(onResume(now, now - 5 * min, dev), "continue");
   assert.equal(onResume(now, now - 2 * 3_600_000, dev), "unlock");
+});
+
+test("motivo dell'uscita: scadenza del dispositivo ricordato o inattività", () => {
+  assert.equal(resumeExitReason({ trustedUntil: now - 1, quickUnlock: false }), "expired");
+  assert.equal(resumeExitReason({ trustedUntil: null, quickUnlock: false }), "idle");
+});
+
+test("messaggio sulla schermata di accesso", () => {
+  assert.equal(exitMessage(null), null);
+  assert.equal(exitMessage({ reason: "user", at: now }), null);
+  assert.match(exitMessage({ reason: "server", at: now })!, /chiusa da Supabase/);
+  assert.match(exitMessage({ reason: "server", at: now })!, /21 novembre/);
+  assert.match(exitMessage({ reason: "expired", at: now })!, /30 giorni/);
+  assert.match(exitMessage({ reason: "idle", at: now })!, /30 minuti/);
 });
