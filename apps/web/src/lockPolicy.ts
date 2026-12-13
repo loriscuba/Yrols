@@ -22,3 +22,34 @@ export function onResume(now: number, lastActive: number | null, dev: DeviceTrus
   }
   return lastActive !== null && now - lastActive > IDLE_MS ? "signout" : "continue";
 }
+
+/**
+ * Perché l'ultima volta si è usciti, per spiegarlo sulla schermata di accesso:
+ * - idle: dispositivo non ricordato, 30 minuti senza usare l'app;
+ * - expired: dispositivo ricordato, passati i 30 giorni dall'ultimo accesso completo;
+ * - server: la sessione è stata chiusa su Supabase senza che Yrols lo chiedesse (per esempio "Esci" in un'altra app
+ *   che usa lo stesso account e lo stesso progetto, perché di serie supabase-js esce da tutti i dispositivi);
+ * - user: uscita scelta dall'utente (nessun messaggio).
+ */
+export type ExitReason = "idle" | "expired" | "server" | "user";
+export type LastExit = { reason: ExitReason; at: number };
+
+/** Il motivo di un'uscita decisa da onResume. */
+export function resumeExitReason(dev: DeviceTrust): ExitReason {
+  return dev.trustedUntil !== null ? "expired" : "idle";
+}
+
+const fmt = (t: number) =>
+  new Date(t).toLocaleString("it-IT", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Rome" });
+
+/** Messaggio per la schermata di accesso, o null se non c'è niente da spiegare. */
+export function exitMessage(e: LastExit | null): string | null {
+  if (!e) return null;
+  const quando = fmt(e.at);
+  switch (e.reason) {
+    case "idle": return `Sei uscito il ${quando} dopo ${IDLE_MINUTES} minuti senza usare l'app: questo dispositivo non era ricordato.`;
+    case "expired": return `Il ${quando} sono finiti i ${TRUST_DAYS} giorni di questo dispositivo ricordato: serve di nuovo password e codice.`;
+    case "server": return `Il ${quando} la sessione è stata chiusa da Supabase, non da Yrols. Di solito succede con "Esci" in un'altra app con lo stesso account, o con "Esci ovunque".`;
+    default: return null;
+  }
+}

@@ -2,7 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { Session } from "@supabase/supabase-js";
 import { Fingerprint, Lock } from "lucide-react";
 import { cloudEnabled, supabase } from "../cloud";
-import { gateFor, markActive, mfaError, quickUnlock, resumeAction, signOut, TRUST_DAYS, trustDevice, forgetDevice } from "../security";
+import {
+  clearActive, forgetDevice, gateFor, leavingOnPurpose, markActive, mfaError, noteExit, quickUnlock, resumeAction, resumeReason, signOut,
+  takeLastExit, TRUST_DAYS, trustDevice, wasActive,
+} from "../security";
+import { exitMessage } from "../lockPolicy";
 import { EnrollCode, VerifyCode } from "./TwoFactor";
 import { ErrorBanner } from "./ui";
 
@@ -38,12 +42,15 @@ export function AuthGate({ children }: { children: ReactNode }) {
     (async () => {
       // App riaperta dopo tanto tempo: si rientra (dispositivo non ricordato o scaduto) o si sblocca col viso/dito.
       const a = resumeAction();
-      if (a === "signout") await signOut();
+      if (a === "signout") await signOut("local", resumeReason());
       lockOnOpen.current = a === "unlock";
       const { data } = await supabase!.auth.getSession();
+      // L'app era aperta ma la sessione non c'è più: Supabase l'ha rifiutata all'avvio (refresh token non valido).
+      if (!data.session && wasActive()) lost();
       check(data.session);
     })();
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
+      if (event === "SIGNED_OUT" && !leavingOnPurpose() && wasActive()) lost();
       if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "MFA_CHALLENGE_VERIFIED") setTimeout(() => check(s), 0);
     });
     return () => data.subscription.unsubscribe();
@@ -79,7 +86,7 @@ function useIdleLock(active: boolean, lock: () => void) {
     const touch = () => { const now = Date.now(); if (now - last > 15_000) { last = now; markActive(now); } };
     const verify = () => {
       const a = resumeAction();
-      if (a === "signout") signOut(); else if (a === "unlock") lockRef.current();
+      if (a === "signout") signOut("local", resumeReason()); else if (a === "unlock") lockRef.current();
     };
     const onVisible = () => { if (document.visibilityState === "visible") verify(); else markActive(); };
     const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
@@ -94,10 +101,18 @@ function useIdleLock(active: boolean, lock: () => void) {
   }, [active]);
 }
 
+/** Sessione chiusa sul server mentre Yrols la credeva aperta: lo si ricorda per spiegarlo al prossimo accesso. */
+function lost() {
+  noteExit("server");
+  clearActive();
+  console.warn("Yrols: sessione chiusa dal server");
+}
+
 function Login({ initialError }: { initialError: string | null }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [err, setErr] = useState<string | null>(initialError);
+  const [why] = useState(() => exitMessage(takeLastExit()));
   const [busy, setBusy] = useState(false);
   const [remember, setRemember] = useState(true);
 
@@ -121,6 +136,7 @@ function Login({ initialError }: { initialError: string | null }) {
       <h1>Accedi</h1>
       <p className="sub">Il tuo cruscotto di casa</p>
       <ErrorBanner message={err} />
+      {why && !err && <div className="banner info">{why}</div>}
       <label className="field"><span>Email</span><input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="field"><span>Password</span><input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
       <label className="remember"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
