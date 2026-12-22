@@ -519,3 +519,33 @@ test("carta in attesa: differenza tra saldo disponibile e contabile come movimen
   await as("service_role", null, "select yrols.yrols_bank_sync($1)", [{ ...p, balances: [{ accountId: "a1", amount: 1279.86, type: "ITBD", date: today }, { accountId: "a1", amount: 1279.86, type: "ITAV", date: today }] }]);
   assert.equal((await as("authenticated", LORIS, "select * from yrols.yrols_transactions where status = 'HOLD'")).length, 0);
 });
+
+test("Scalable: i doppioni nati dal rinnovo si uniscono negli id fissi senza perdere lo storico", async () => {
+  const { db } = await setup();
+  const f = "20261222070000_yrols_scalable_conti_stabili.sql";
+  await db.exec(`
+    insert into yrols.bank_connections (id, bank_name, country, status) values ('scalable', 'Scalable Capital', 'DE', 'active') on conflict do nothing;
+    insert into yrols.bank_accounts (id, connection_id, bank_name, name, currency, source, updated_at) values
+      ('scalable-OLD-titoli', 'scalable', 'Scalable Capital', 'Portafoglio titoli', 'EUR', 'scalable', '2026-12-15'),
+      ('scalable-OLD-cash',   'scalable', 'Scalable Capital', 'Liquidità broker',   'EUR', 'scalable', '2026-12-15'),
+      ('scalable-NEW-titoli', 'scalable', 'Scalable Capital', 'Portafoglio titoli', 'EUR', 'scalable', '2026-12-22'),
+      ('scalable-NEW-cash',   'scalable', 'Scalable Capital', 'Liquidità broker',   'EUR', 'scalable', '2026-12-22'),
+      ('scalable-X-titoli',   'scalable', 'Scalable Capital', 'Portafoglio titoli Altro', 'EUR', 'scalable', '2026-12-22');
+    insert into yrols.bank_balances (account_id, type, date, amount) values
+      ('scalable-OLD-titoli', 'VALU', '2026-12-14', 8780.38), ('scalable-OLD-titoli', 'VALU', '2026-12-15', 8726.62),
+      ('scalable-NEW-titoli', 'VALU', '2026-12-15', 8700), ('scalable-NEW-titoli', 'VALU', '2026-12-22', 8583.68),
+      ('scalable-OLD-cash', 'ITAV', '2026-12-15', 3.39), ('scalable-NEW-cash', 'ITAV', '2026-12-22', 452.47);
+    insert into yrols.investment_holdings (account_id, isin, name, quantity) values
+      ('scalable-OLD-titoli', 'IE1', 'Vecchio', 1), ('scalable-NEW-titoli', 'IE2', 'Nuovo', 2);
+  `);
+  const sql = readFileSync(new URL(f, dir), "utf8");
+  await db.exec(sql);
+  await db.exec(sql); // rieseguibile
+  const rows = async (q) => (await db.query(q)).rows;
+  assert.deepEqual((await rows("select id from yrols.bank_accounts where source = 'scalable' order by id")).map((r) => r.id),
+    ["scalable-X-titoli", "scalable-portafoglio-cash", "scalable-portafoglio-titoli"]);
+  assert.deepEqual((await rows("select date::text d, amount::float a from yrols.bank_balances where account_id = 'scalable-portafoglio-titoli' order by date"))
+    .map((r) => [r.d, r.a]), [["2026-12-14", 8780.38], ["2026-12-15", 8700], ["2026-12-22", 8583.68]]);
+  assert.equal((await rows("select count(*)::int n from yrols.bank_balances where account_id = 'scalable-portafoglio-cash'"))[0].n, 2);
+  assert.deepEqual((await rows("select isin from yrols.investment_holdings order by isin")).map((r) => r.isin), ["IE2"]);
+});
