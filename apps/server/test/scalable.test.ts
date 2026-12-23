@@ -49,10 +49,10 @@ test("conti, saldi e posizioni da Scalable", () => {
   const s = buildSnapshot([{ portfolioId: "pf-123", displayName: "Broker", overview, cash, holdings }],
     { savingsAccountId: "ov-9", account: { displayName: "Conto Interessi" }, summary: { balance: "1500.10" } }, "2026-11-19");
   assert.deepEqual(s.accounts.map((a) => [a.id, a.name]), [
-    ["scalable-pf123-titoli", "Portafoglio titoli"], ["scalable-pf123-cash", "Liquidità broker"], ["scalable-overnight-ov9", "Conto Interessi"],
+    ["scalable-portafoglio-titoli", "Portafoglio titoli"], ["scalable-portafoglio-cash", "Liquidità broker"], ["scalable-overnight", "Conto Interessi"],
   ]);
   assert.deepEqual(s.balances.map((b) => [b.accountId, b.amount, b.type]), [
-    ["scalable-pf123-titoli", 12500.5, "VALU"], ["scalable-pf123-cash", 321.46, "ITAV"], ["scalable-overnight-ov9", 1500.1, "ITAV"],
+    ["scalable-portafoglio-titoli", 12500.5, "VALU"], ["scalable-portafoglio-cash", 321.46, "ITAV"], ["scalable-overnight", 1500.1, "ITAV"],
   ]);
   assert.deepEqual(s.holdings.map((h) => [h.isin, h.quantity, h.value]), [["IE00B4L5Y983", 10, 1005], ["US0000000002", 2.5, null]]);
 });
@@ -64,6 +64,14 @@ test("valori mancanti: niente conti inventati, nomi distinti con più portafogli
     { portfolioId: "b2", displayName: "Due", overview: { valuation: { total: 2 } } },
   ], { summary: { balance: "non numero" } }, "2026-11-19");
   assert.deepEqual(two.accounts.map((a) => a.name), ["Portafoglio titoli Uno", "Portafoglio titoli Due"]);
+  assert.deepEqual(two.accounts.map((a) => a.id), ["scalable-pf-uno-titoli", "scalable-pf-due-titoli"]);
+});
+
+test("id dei conti stabili anche se Scalable cambia portfolioId dopo un nuovo login", () => {
+  const ids = (pid: string, sid: string) => buildSnapshot([{ portfolioId: pid, overview, cash }],
+    { savingsAccountId: sid, summary: { balance: 1 } }, "2026-12-22").accounts.map((a) => a.id);
+  assert.deepEqual(ids("k6yPSpPPbPvC", "ov-1"), ids("rSo3SYs5Vu5D", "ov-2"));
+  assert.deepEqual(ids("x", "y"), ["scalable-portafoglio-titoli", "scalable-portafoglio-cash", "scalable-overnight"]);
 });
 
 test("client MCP: sessione, notifica initialized e lettura completa con un finto server", async () => {

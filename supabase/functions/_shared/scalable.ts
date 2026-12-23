@@ -181,12 +181,28 @@ export interface Snapshot {
 
 const slug = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "").slice(-12) || "0";
 
+/** Id del conto con un solo portafoglio: non dipende da portfolioId, che Scalable cambia a ogni nuovo login. */
+export const SINGLE_PORTFOLIO_KEY = "scalable-portafoglio";
+export const OVERNIGHT_ID = "scalable-overnight";
+
+/**
+ * Chiave stabile dei conti di un portafoglio. Il portfolioId restituito dal server MCP non è stabile tra un
+ * collegamento e l'altro (dopo "Rinnova" arriva un id diverso), quindi non va usato negli id dei conti:
+ * altrimenti a ogni rinnovo nasce un doppione. Con un solo portafoglio la chiave è fissa; con più portafogli
+ * si usa il nome scelto dall'utente e solo in mancanza l'id.
+ */
+function portfolioKey(p: PortfolioData, many: boolean): string {
+  if (!many) return SINGLE_PORTFOLIO_KEY;
+  const name = (p.displayName ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return name ? `scalable-pf-${name.slice(0, 40)}` : `scalable-${slug(p.portfolioId)}`;
+}
+
 /** Conti Yrols: per ogni portafoglio "Titoli" (valore di mercato) e "Liquidità"; più l'eventuale conto overnight. */
 export function buildSnapshot(portfolios: PortfolioData[], overnight: OvernightData | null, today: string): Snapshot {
   const s: Snapshot = { accounts: [], balances: [], holdings: [] };
   const many = portfolios.length > 1;
   for (const p of portfolios) {
-    const key = `scalable-${slug(p.portfolioId)}`;
+    const key = portfolioKey(p, many);
     const label = many && p.displayName ? ` ${p.displayName}` : "";
     const val = (p.overview?.valuation ?? {}) as Record<string, unknown>;
     const sec = num(val.securities), cry = num(val.crypto), tot = num(val.total);
@@ -216,7 +232,7 @@ export function buildSnapshot(portfolios: PortfolioData[], overnight: OvernightD
   }
   const ob = num(overnight?.summary?.balance);
   if (overnight && ob !== null) {
-    const id = `scalable-overnight-${slug(overnight.savingsAccountId ?? "0")}`;
+    const id = OVERNIGHT_ID; // un solo conto overnight per cliente; il suo id Scalable non serve
     s.accounts.push({ id, name: overnight.account?.displayName || "Conto overnight", currency: "EUR" });
     s.balances.push({ accountId: id, amount: round2(ob), type: "ITAV", date: today });
   }
