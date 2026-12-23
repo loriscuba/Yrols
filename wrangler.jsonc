@@ -1,0 +1,13 @@
+// Cloudflare Workers (sito statico) per Yrols.
+// Nel pannello Cloudflare (Workers & Pages > Create > Import a repository):
+//   Build command:  sh cloudflare/build.sh
+//   Deploy command: npx wrangler deploy   (default)
+{
+  "name": "yrols",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  "previews": {}
+}
