@@ -65,3 +65,14 @@ test("riepilogo: un periodo ripetuto conta una volta, confronto categorie col me
   assert.deepEqual([x.latest.id, x.previous?.id, x.history.map((h) => h.total)], [3, 1, [50, 72.7]]);
   assert.deepEqual(x.categories.map((c) => [c.name, c.share, c.delta]), [["Riscaldamento", 0.6, 10], ["Lavanderia", 0.2, -2], ["Cucina", 0.2, null]]);
 });
+
+test("testo HTML pieno di spazi e &zwnj; (forma reale Sorgenia): differenza in euro letta", () => {
+  const pad = "\n" + " ".repeat(120) + "\n" + " ".repeat(80) + "\n";
+  const text = ["Scopri quale categorie di consumo impattano " + "&zwnj; ".repeat(300), "La tua energia, ancora più sotto controllo", "01/09/2026 - 30/09/2026",
+    "La tua ultima bolletta", "Totale Bolletta,", "escluso canone RAI", "€50,10", "€9", "+22% vs mese precedente", "Dettaglio consumi per categoria",
+    "Riscaldamento", "€11", "Altro", "€2", "Totale spesa per la quota consumi", "€13", "Consigli su misura per te"].join(pad);
+  const r = parseConsumption({ from: "Sorgenia Beyond <noreply@sorgenia.it>", subject: "Dettaglio dei consumi della tua bolletta di €50,10", text });
+  assert.ok(r);
+  assert.deepEqual([r.periodFrom, r.billTotal, r.deltaAmount, r.deltaPct], ["2026-09-01", 50.1, 9, 22]);
+  assert.deepEqual(r.categories, [{ name: "Riscaldamento", amount: 11 }, { name: "Altro", amount: 2 }]);
+});

@@ -10,7 +10,7 @@
  *  2. In alternativa, casella IMAP dai secret YROLS_IMAP_* (altri provider).
  */
 import { createHash } from "node:crypto";
-import { isConsumptionEmail, parseConsumption } from "./consumption.ts";
+import { compactText, isConsumptionEmail, parseConsumption } from "./consumption.ts";
 import { imapConfigFromEnv, readMailbox } from "./email.ts";
 import { isNoise, type ParsedEmail } from "./emailParser.ts";
 import { readGmail } from "./gmail.ts";
@@ -94,7 +94,7 @@ for await (const { messageId, email } of source(seen)) {
             message_id: messageId, provider: report.provider, kind: report.kind, period_from: report.periodFrom, period_to: report.periodTo,
             bill_total: report.billTotal, delta_amount: report.deltaAmount, delta_pct: report.deltaPct, categories: report.categories,
             kwh: report.kwh, smc: report.smc, subject: email.subject, received_at: email.date?.toISOString() ?? null,
-            raw_text: email.text.slice(0, 20000), updated_at: new Date().toISOString(),
+            raw_text: compactText(email.text).slice(0, 20000), updated_at: new Date().toISOString(),
           }]),
         });
         consumption++;
