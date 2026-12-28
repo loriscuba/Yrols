@@ -494,3 +494,10 @@ a.btn { text-decoration: none; color: inherit; justify-content: center; }
 .advice-text { display: block; color: var(--text-secondary); font-size: 14px; line-height: 1.45; margin-top: 2px; }
 .stat-section { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .stat-section > .hint { margin: -4px 0 0; }
+
+/* Consumi */
+.delta { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+.consumption-bars li { grid-template-columns: 150px 1fr 96px; align-items: start; }
+.consumption-bars .hbar-track { margin-top: 5px; }
+.consumption-bars .hbar-value .cell-sub { display: block; font-size: 12px; }
+@media (max-width: 640px) { .consumption-bars li { grid-template-columns: 110px 1fr 84px; } }

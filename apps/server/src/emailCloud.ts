@@ -10,6 +10,7 @@
  *  2. In alternativa, casella IMAP dai secret YROLS_IMAP_* (altri provider).
  */
 import { createHash } from "node:crypto";
+import { isConsumptionEmail, parseConsumption } from "./consumption.ts";
 import { imapConfigFromEnv, readMailbox } from "./email.ts";
 import { isNoise, type ParsedEmail } from "./emailParser.ts";
 import { readGmail } from "./gmail.ts";
@@ -62,7 +63,9 @@ for (const r of existing) {
   if (r.status === "pending" && isNoise(r.sender ?? "", r.subject ?? "")) { await dismiss(r.message_id); r.status = "dismissed"; dismissed++; }
 }
 // Proposte ancora da confermare senza importo né PDF letto: si rileggono, magari ora il PDF allegato dà l'importo.
-const retry = new Set(existing.filter((r) => r.status === "pending" && r.amount === null && !r.file_path).map((r) => r.message_id));
+// Si rileggono anche le email di dettaglio consumi finite per errore tra le proposte: vanno nella pagina Consumi.
+const retry = new Set(existing.filter((r) => r.status === "pending" &&
+  ((r.amount === null && !r.file_path) || isConsumptionEmail({ from: r.sender ?? "", subject: r.subject ?? "", text: "" }))).map((r) => r.message_id));
 const seen = new Set(existing.map((r) => r.message_id).filter((id) => !retry.has(id)));
 /** Carica il PDF nel bucket privato; il nome è un hash del messaggio (niente dati personali nel percorso). */
 async function uploadPdf(messageId: string, content: Uint8Array): Promise<string | null> {
@@ -74,10 +77,32 @@ async function uploadPdf(messageId: string, content: Uint8Array): Promise<string
   return res.ok ? path : null;
 }
 
-let scanned = 0, pdfs = 0, completed = 0;
+let scanned = 0, pdfs = 0, completed = 0, consumption = 0;
+let consumptionReady = true; // falso se la tabella dei consumi non c'è ancora (migrazione da applicare)
 const rows: Record<string, unknown>[] = [];
 for await (const { messageId, email } of source(seen)) {
   scanned++;
+  // Dettaglio consumi (non una bolletta da pagare): si salva nella pagina Consumi. Queste email non entrano tra le
+  // proposte, quindi si rileggono a ogni giro finché restano nei giorni letti: l'upsert aggiorna la stessa riga.
+  const report = parseConsumption(email);
+  if (report) {
+    if (consumptionReady) {
+      try {
+        await rest("consumption_reports?on_conflict=message_id", {
+          method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+          body: JSON.stringify([{
+            message_id: messageId, provider: report.provider, kind: report.kind, period_from: report.periodFrom, period_to: report.periodTo,
+            bill_total: report.billTotal, delta_amount: report.deltaAmount, delta_pct: report.deltaPct, categories: report.categories,
+            kwh: report.kwh, smc: report.smc, subject: email.subject, received_at: email.date?.toISOString() ?? null,
+            raw_text: email.text.slice(0, 20000), updated_at: new Date().toISOString(),
+          }]),
+        });
+        consumption++;
+      } catch { consumptionReady = false; console.log("Tabella consumi non disponibile: dettaglio consumi non salvato."); }
+    }
+    if (retry.has(messageId)) { await dismiss(messageId); dismissed++; }
+    continue;
+  }
   const s = await analyzeEmail(email, readPdf);
   if (!s) {
     if (retry.has(messageId)) { await dismiss(messageId); dismissed++; } // riletta: non è una bolletta
@@ -105,6 +130,6 @@ if (rows.length) {
   });
 }
 const now = new Date().toISOString();
-await rest("bank_syncs", { method: "POST", body: JSON.stringify({ source: "email", synced_at: now, summary: { scanned, found: rows.length, completed, dismissed, pdfs, skipped: [...skipped.values()].reduce((a, b) => a + b, 0) } }), headers: { Prefer: "return=minimal" } });
-console.log(`Email lette: ${scanned}, nuove proposte: ${rows.length}, proposte completate: ${completed}, ignorate: ${dismissed}, PDF letti: ${pdfs}`);
+await rest("bank_syncs", { method: "POST", body: JSON.stringify({ source: "email", synced_at: now, summary: { scanned, found: rows.length, completed, dismissed, pdfs, consumption, skipped: [...skipped.values()].reduce((a, b) => a + b, 0) } }), headers: { Prefer: "return=minimal" } });
+console.log(`Email lette: ${scanned}, nuove proposte: ${rows.length}, proposte completate: ${completed}, ignorate: ${dismissed}, PDF letti: ${pdfs}, dettagli consumi: ${consumption}`);
 for (const [why, n] of skipped) console.log(`Saltate ${n} email, si riprova alla prossima lettura: ${why}`);

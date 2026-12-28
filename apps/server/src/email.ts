@@ -4,6 +4,7 @@ import { simpleParser } from "mailparser";
 import type { DB } from "./db.ts";
 import { htmlToText, parseEmail, pdfAttachments, type ParsedEmail } from "./emailParser.ts";
 import { insertRow, BadInput } from "./household.ts";
+import { isConsumptionEmail } from "./consumption.ts";
 
 export interface ImapConfig {
   host: string; port: number; secure: boolean; user: string; password: string;
@@ -26,7 +27,8 @@ export function imapConfigFromEnv(env = process.env): ImapConfig | null {
 
 /** Salva un suggerimento (ignora email già viste). Ritorna true se è nuovo. */
 export function storeSuggestion(db: DB, messageId: string, e: ParsedEmail): boolean {
-  const s = parseEmail(e);
+  // Il dettaglio consumi non è una bolletta da pagare (la pagina Consumi c'è solo nella versione online).
+  const s = isConsumptionEmail(e) ? null : parseEmail(e);
   if (!s) return false;
   const r = db.prepare(`INSERT OR IGNORE INTO email_suggestions
     (message_id, sender, subject, received_at, kind, provider, bill_kind, title, amount, due_date, snippet, created_at)

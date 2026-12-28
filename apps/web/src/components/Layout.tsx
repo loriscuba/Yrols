@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { Bell, CalendarClock, CheckCircle2, RefreshCw, Home, Landmark, LogOut, Mail, ReceiptText, ShoppingCart, Moon, Sun, Repeat, Building2, PiggyBank, MoreHorizontal, ShieldCheck, Umbrella, X, BarChart3 } from "lucide-react";
+import { Bell, CalendarClock, CheckCircle2, RefreshCw, Home, Landmark, LogOut, Mail, ReceiptText, ShoppingCart, Moon, Sun, Repeat, Building2, PiggyBank, MoreHorizontal, ShieldCheck, Umbrella, X, BarChart3, Zap } from "lucide-react";
 import { supabase } from "../cloud";
 import { signOut } from "../security";
 import { useEffect, useState } from "react";
@@ -45,6 +45,7 @@ const NAV = [
   { to: "/banche", label: "Banche", icon: Landmark, main: true },
   { to: "/spese-previste", label: "Spese previste", icon: Repeat },
   { to: "/bollette", label: "Bollette", icon: ReceiptText, main: true },
+  ...(supabase ? [{ to: "/consumi", label: "Consumi", icon: Zap }] : []),
   { to: "/scontrini", label: "Scontrini", icon: ShoppingCart, main: true },
   { to: "/fornitori", label: "Fornitori", icon: Building2 },
   { to: "/risparmio", label: "Risparmio", icon: PiggyBank, main: true },
