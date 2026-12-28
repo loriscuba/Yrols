@@ -50,7 +50,12 @@ export function isConsumptionEmail(e: Pick<ParsedEmail, "from" | "subject" | "te
   return !!known && CONSUMPTION.test(e.text) && CATEGORY_HEAD.test(e.text);
 }
 
-const lines = (text: string) => text.replace(/\u00a0/g, " ").split(/\n+/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+/** Testo compatto: le email HTML dei fornitori sono piene di spazi e di "&zwnj;" (fino a migliaia di caratteri vuoti). */
+export function compactText(text: string): string {
+  return text.replace(/&zwnj;|&#8204;|[\u200b-\u200d\ufeff]/g, "").replace(/\u00a0/g, " ")
+    .split(/\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+}
+const lines = (text: string) => compactText(text).split("\n");
 
 /** Righe "Categoria €N" (anche su due righe: nome, poi importo) dopo il titolo "Dettaglio consumi per categoria". */
 function categories(ls: string[]): ConsumptionCategory[] {
@@ -80,7 +85,7 @@ function categories(ls: string[]): ConsumptionCategory[] {
 
 export function parseConsumption(e: ParsedEmail): ConsumptionReport | null {
   if (!isConsumptionEmail(e)) return null;
-  const all = `${e.subject}\n${e.text}`.replace(/\u00a0/g, " ");
+  const all = `${e.subject}\n${compactText(e.text)}`;
   const ls = lines(e.text);
   const known = PROVIDERS.find(([re]) => re.test(`${e.subject}\n${e.from}`)) ?? PROVIDERS.find(([re]) => re.test(all));
 
